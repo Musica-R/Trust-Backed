@@ -2,20 +2,6 @@ import db from "../config/db.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
-const isProduction = process.env.NODE_ENV === "production";
-
-// If the React site and this API are on DIFFERENT domains in production
-// (e.g. site on example.com, API on something-else.com) set
-// COOKIE_SAMESITE=none in .env. Same domain / sub-domains: leave it as "lax".
-const sameSite = (process.env.COOKIE_SAMESITE || "lax").toLowerCase();
-
-const cookieOptions = {
-  httpOnly: true,
-  secure: isProduction || sameSite === "none",
-  sameSite,
-  path: "/",
-};
-
 export const login = async (req, res) => {
   try {
     const { email, password } = req.body || {};
@@ -23,12 +9,20 @@ export const login = async (req, res) => {
     if (
       typeof email !== "string" ||
       typeof password !== "string" ||
-      !email ||
+      !email.trim() ||
       !password
     ) {
       return res.status(400).json({
         success: false,
         message: "Email and password are required",
+      });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      console.error("JWT_SECRET is not configured");
+      return res.status(500).json({
+        success: false,
+        message: "Authentication is not configured",
       });
     }
 
@@ -48,7 +42,6 @@ export const login = async (req, res) => {
     }
 
     const admin = rows[0];
-
     const isPasswordValid = await bcrypt.compare(password, admin.password);
 
     if (!isPasswordValid) {
@@ -58,18 +51,19 @@ export const login = async (req, res) => {
       });
     }
 
-    const token = jwt.sign({ id: admin.id }, process.env.JWT_SECRET, {
-      expiresIn: "2h",
-    });
+    const token = jwt.sign(
+      { id: admin.id },
+      process.env.JWT_SECRET,
+      { expiresIn: "2h" }
+    );
 
-    res.cookie("adminToken", token, {
-      ...cookieOptions,
-      maxAge: 2 * 60 * 60 * 1000,
-    });
-
+    // Bearer authentication: return the JWT in JSON.
+    // No Set-Cookie header is created.
     return res.status(200).json({
       success: true,
       message: "Login successful",
+      token,
+      expiresIn: 7200,
       admin: {
         id: admin.id,
         name: admin.name,
@@ -93,11 +87,11 @@ export const me = (req, res) => {
   });
 };
 
+// JWT logout is handled on the frontend by removing the stored token.
+// This endpoint does not revoke a copied JWT; it remains valid until expiry.
 export const logout = (req, res) => {
-  res.clearCookie("adminToken", cookieOptions);
-
   return res.status(200).json({
     success: true,
-    message: "Logout successful",
+    message: "Logout successful. Remove the token on the frontend.",
   });
 };
