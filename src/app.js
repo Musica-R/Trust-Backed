@@ -25,6 +25,7 @@ if (process.env.TRUST_PROXY) {
 const allowedOrigins = [
   "http://localhost:3000",
   "https://bhagavathicharitabletrust.mpeoplesnet.com",
+  "https://olappamannabhaghavathycharitabletrust.com"
 ];
 
 // Security headers
